@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  # Base de datos PostgreSQL
+  postgres:
+    image: postgres:15-alpine
+    container_name: contabilidad_postgres
+    environment:
+      POSTGRES_DB: contabilidad_colombia
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"  # Puerto PostgreSQL estándar
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    networks:
+      - contabilidad_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Aplicación Node.js
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: contabilidad_app
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: contabilidad_colombia
+      JWT_SECRET: tu_secreto_muy_seguro_cambiar_en_produccion
+      JWT_EXPIRATION: 24h
+      LOG_LEVEL: info
+    ports:
+      - "3000:3000"  # Puerto de la aplicación (respetando puerto existente)
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - contabilidad_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (res) => { process.exit(res.statusCode === 200 ? 0 : 1) })"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # pgAdmin (opcional, para administración de la BD)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: contabilidad_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@contabilidad.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5050:80"  # Puerto para pgAdmin
+    depends_on:
+      - postgres
+    networks:
+      - contabilidad_network
+    restart: unless-stopped
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+volumes:
+  postgres_data:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+networks:
+  contabilidad_network:
+    driver: bridge

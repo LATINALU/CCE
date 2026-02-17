@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # Base de datos PostgreSQL para desarrollo
+  postgres:
+    image: postgres:15-alpine
+    container_name: contabilidad_postgres_dev
+    environment:
+      POSTGRES_DB: contabilidad_colombia
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"  # Puerto PostgreSQL estándar
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    networks:
+      - contabilidad_dev_network
+    restart: unless-stopped
+
+  # Aplicación Node.js en modo desarrollo
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: contabilidad_app_dev
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_DATABASE: contabilidad_colombia
+      JWT_SECRET: dev_secret_key
+      JWT_EXPIRATION: 24h
+      LOG_LEVEL: debug
+    ports:
+      - "3000:3000"  # Puerto de la aplicación (respetando puerto existente)
+      - "9229:9229"  # Puerto para debugging de Node.js
+    depends_on:
+      - postgres
+    networks:
+      - contabilidad_dev_network
+    restart: unless-stopped
+    volumes:
+      - ./src:/app/src  # Montar código fuente para hot-reload
+      - ./package.json:/app/package.json
+      - ./tsconfig.json:/app/tsconfig.json
+    command: npm run dev
+
+volumes:
+  postgres_dev_data:
+    driver: local
+
+networks:
+  contabilidad_dev_network:
+    driver: bridge
